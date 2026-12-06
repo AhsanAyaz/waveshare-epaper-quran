@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Waveshare 1.54" E-Paper Simulator</title>
+<style>
+  :root {
+    --bg: #0d1016;
+    --panel: #161b25;
+    --panel2: #1d2432;
+    --border: #2c3649;
+    --text: #eef2f7;
+    --muted: #8f9cb2;
+    --emerald: #34d399;
+    --emerald-bg: #11382d;
+    --gold: #f2c662;
+    --coral: #f87171;
+    --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(22, 27, 37, 0.85);
+    backdrop-filter: blur(8px);
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: 0.2px; }
+  .brand span { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-family: ui-monospace, monospace;
+    background: var(--emerald-bg);
+    color: var(--emerald);
+    border: 1px solid rgba(52, 211, 153, 0.4);
+  }
+  .status-pill.error {
+    background: #3b171b;
+    color: var(--coral);
+    border-color: rgba(248, 113, 113, 0.5);
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: currentColor;
+  }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(420px, 1.15fr) minmax(340px, 0.85fr);
+    gap: 28px;
+    max-width: 1220px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 28px 24px 36px;
+    align-items: start;
+  }
+  @media (max-width: 920px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  /* Left: Hardware Stage */
+  .stage {
+    background: radial-gradient(circle at 50% 30%, #192130 0%, #10151f 75%);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 36px 24px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    position: relative;
+  }
+  .device-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    position: relative;
+    user-select: none;
+  }
+  .enclosure {
+    background: linear-gradient(160deg, #f5f6f9 0%, #e4e7ee 100%);
+    border-radius: 28px;
+    padding: 26px 26px 34px;
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.55),
+      inset 0 2px 2px rgba(255, 255, 255, 0.9),
+      inset 0 -3px 6px rgba(0, 0, 0, 0.08);
+    border: 2px solid #cfd5e0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+  .screen-bezel {
+    background: #252830;
+    padding: 6px;
+    border-radius: 6px;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6);
+    position: relative;
+    overflow: hidden;
+  }
+  canvas#epd {
+    display: block;
+    width: 400px;
+    height: 400px;
+    image-rendering: pixelated;
+    background: #f2f1ea;
+  }
+  .eink-flash {
+    position: absolute;
+    inset: 6px;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .eink-flash.active {
+    animation: einkFlash 0.36s steps(4) forwards;
+  }
+  @keyframes einkFlash {
+    0%   { background: #161718; opacity: 0.92; }
+    35%  { background: #f2f1ea; opacity: 0.85; }
+    65%  { background: #161718; opacity: 0.55; }
+    100% { background: transparent; opacity: 0; }
+  }
+  .brand-stamp {
+    margin-top: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    color: #7d8697;
+    font-family: ui-monospace, monospace;
+  }
+
+  /* Side physical buttons */
+  .side-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    margin-left: -2px;
+    z-index: 2;
+  }
+  .hw-btn-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .hw-btn {
+    width: 18px;
+    height: 58px;
+    border: none;
+    border-radius: 0 7px 7px 0;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.08s ease, background 0.12s ease;
+    box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.35);
+    padding: 0;
+  }
+  .hw-btn.boot { background: #94a3b8; }
+  .hw-btn.pwr  { background: var(--emerald); }
+  .hw-btn:active, .hw-btn.pressed { transform: translateX(-4px); }
+  .hw-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    cursor: pointer;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(22, 27, 37, 0.9);
+    border: 1px solid var(--border);
+    min-width: 118px;
+    transition: border-color 0.12s ease;
+  }
+  .hw-label:hover { border-color: var(--emerald); }
+  .hw-label strong { font-size: 12px; font-family: ui-monospace, monospace; }
+  .hw-label small  { font-size: 11px; color: var(--muted); }
+  .hold-bar {
+    height: 3px;
+    background: #273042;
+    border-radius: 2px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .hold-bar > div {
+    height: 100%;
+    width: 0%;
+    background: var(--gold);
+  }
+
+  .meta-bar {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 12px;
+    font-family: ui-monospace, monospace;
+    color: var(--muted);
+  }
+  .meta-chip {
+    padding: 5px 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .meta-chip b { color: var(--text); }
+
+  /* Right: Controls Sidebar */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 18px;
+  }
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: var(--muted);
+    font-family: ui-monospace, monospace;
+  }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .btn-grid.three { grid-template-columns: repeat(3, 1fr); }
+  button.ctrl {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  button.ctrl:hover { border-color: var(--blue); background: #232c3d; }
+  button.ctrl.active {
+    background: var(--emerald-bg);
+    border-color: var(--emerald);
+    color: var(--emerald);
+  }
+  button.ctrl.warn:hover { border-color: var(--gold); }
+
+  select, input[type="range"] {
+    width: 100%;
+  }
+  select {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    font-size: 14px;
+  }
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--emerald);
+    cursor: pointer;
+  }
+  .kbd-hints {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  kbd {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-family: ui-monospace, monospace;
+    color: var(--text);
+    font-size: 11px;
+  }
+
+  /* Compile Error Overlay */
+  #error-box {
+    display: none;
+    background: #2b1216;
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    border-radius: 14px;
+    padding: 14px 16px;
+    width: 100%;
+    max-width: 560px;
+  }
+  #error-box.visible { display: block; }
+  #error-box h3 { margin: 0 0 8px; font-size: 13px; color: var(--coral); font-family: ui-monospace, monospace; }
+  #error-box pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #fecaca;
+    max-height: 180px;
+    overflow: auto;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Waveshare 1.54" E-Paper Live Simulator</h1>
+    <span>200x200 1-bit C++ framebuffer</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <button class="ctrl" id="btn-rebuild" style="padding:6px 12px;font-size:12px;">Rebuild C++</button>
+    <div class="status-pill" id="status-pill">
+      <span class="dot"></span>
+      <span id="status-text">Connecting...</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="device-wrap">
+      <div class="enclosure">
+        <div class="screen-bezel">
+          <canvas id="epd" width="200" height="200"></canvas>
+          <div class="eink-flash" id="eink-flash"></div>
+        </div>
+        <div class="brand-stamp">WAVESHARE 1.54" E-PAPER</div>
+      </div>
+
+      <div class="side-buttons">
+        <div class="hw-btn-row">
+          <button class="hw-btn boot" id="hw-boot" title="Click: Next Surah | Hold 0.55s: Prev Surah"></button>
+          <div class="hw-label" id="lbl-boot">
+            <strong>BOOT</strong>
+            <small>Tap: Next | Hold: Prev</small>
+            <div class="hold-bar"><div id="bar-boot"></div></div>
+          </div>
+        </div>
+        <div class="hw-btn-row">
+          <button class="hw-btn pwr" id="hw-pwr" title="Click: Play/Pause | Hold 1.8s: Power Off Cover"></button>
+          <div class="hw-label" id="lbl-pwr">
+            <strong style="color:var(--emerald)">PWR</strong>
+            <small>Tap: Play | Hold: Off</small>
+            <div class="hold-bar"><div id="bar-pwr"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="meta-bar">
+      <div class="meta-chip">Screen: <b id="m-screen">card</b></div>
+      <div class="meta-chip">Surah: <b id="m-surah">1</b></div>
+      <div class="meta-chip">Audio: <b id="m-audio">idle</b></div>
+      <div class="meta-chip">Refresh: <b id="m-refresh">full</b> (<span id="m-partial">0</span>/10)</div>
+    </div>
+
+    <div id="error-box">
+      <h3>C++ Compile Error (edit include/quran_ui.h to auto-recover)</h3>
+      <pre id="error-pre"></pre>
+    </div>
+  </section>
+
+  <aside class="sidebar">
+    <div class="card">
+      <h2>Surah Picker</h2>
+      <select id="surah-select"></select>
+      <div class="btn-grid" style="margin-top:10px;">
+        <button class="ctrl" onclick="sendAction('BOOT_HOLD')">Prev Surah</button>
+        <button class="ctrl" onclick="sendAction('BOOT_TAP')">Next Surah</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Audio & Screen States</h2>
+      <div class="btn-grid three">
+        <button class="ctrl" data-audio="idle" onclick="sendSet('audio','idle')">Idle</button>
+        <button class="ctrl" data-audio="connecting" onclick="sendSet('audio','connecting')">Connecting</button>
+        <button class="ctrl" data-audio="playing" onclick="sendSet('audio','playing')">Playing</button>
+        <button class="ctrl" data-audio="paused" onclick="sendSet('audio','paused')">Paused</button>
+        <button class="ctrl" data-audio="error" onclick="sendSet('audio','error')">Error</button>
+        <button class="ctrl" onclick="sendAction('FULL_REFRESH')">Full Refresh</button>
+      </div>
+      <div class="btn-grid three" style="margin-top:8px;">
+        <button class="ctrl warn" onclick="sendAction('PWR_HOLD')">Power Off</button>
+        <button class="ctrl warn" onclick="sendAction('BOTH_HOLD')">Wi-Fi Portal</button>
+        <button class="ctrl warn" onclick="sendAction('BLANK_OFF')">Blank White</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Simulated Hardware</h2>
+      <div class="toggle-row">
+        <label for="chk-wifi">Wi-Fi Connected</label>
+        <input type="checkbox" id="chk-wifi" checked>
+      </div>
+      <div class="toggle-row">
+        <label for="chk-sd">MicroSD Card Present</label>
+        <input type="checkbox" id="chk-sd">
+      </div>
+      <div class="toggle-row">
+        <label for="chk-flash">Simulate E-Ink Full Flash</label>
+        <input type="checkbox" id="chk-flash" checked>
+      </div>
+      <div class="toggle-row">
+        <label for="chk-audio">Play Real Audio in Browser</label>
+        <input type="checkbox" id="chk-audio">
+      </div>
+      <div class="row">
+        <span style="font-size:13px;color:var(--muted);min-width:86px;">Battery: <b id="bat-val" style="color:var(--text);">85%</b></span>
+        <input type="range" id="rng-bat" min="0" max="100" value="85">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Export & Shortcuts</h2>
+      <div class="btn-grid" style="margin-bottom:12px;">
+        <button class="ctrl" onclick="exportPng(1)">Export 200x200 PNG</button>
+        <button class="ctrl" onclick="exportPng(2)">Export 2x Framed PNG</button>
+      </div>
+      <div class="kbd-hints">
+        <div><kbd>Right</kbd> Next Surah</div>
+        <div><kbd>Left</kbd> Prev Surah</div>
+        <div><kbd>Space</kbd> Play / Pause</div>
+        <div><kbd>P</kbd> Power-Off Cover</div>
+        <div><kbd>W</kbd> Wi-Fi Portal</div>
+        <div><kbd>R</kbd> Full Refresh</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<audio id="quran-audio" preload="none"></audio>
+
+<script>
+const PAPER = [242, 241, 234];
+const INK   = [22, 23, 24];
+
+const canvas = document.getElementById("epd");
+const ctx = canvas.getContext("2d");
+const imgData = ctx.createImageData(200, 200);
+const flashEl = document.getElementById("eink-flash");
+const statusPill = document.getElementById("status-pill");
+const statusText = document.getElementById("status-text");
+const errorBox = document.getElementById("error-box");
+const errorPre = document.getElementById("error-pre");
+const surahSelect = document.getElementById("surah-select");
+const chkWifi = document.getElementById("chk-wifi");
+const chkSd = document.getElementById("chk-sd");
+const chkFlash = document.getElementById("chk-flash");
+const chkAudio = document.getElementById("chk-audio");
+const rngBat = document.getElementById("rng-bat");
+const batVal = document.getElementById("bat-val");
+const audioEl = document.getElementById("quran-audio");
+
+let lastState = null;
+let loadedAudioSurah = -1;
+
+function renderFramebuffer(b64, refreshMode) {
+  const bin = atob(b64);
+  if (bin.length !== 5000) return;
+  const d = imgData.data;
+  for (let y = 0; y < 200; y++) {
+    for (let x = 0; x < 200; x++) {
+      const byteVal = bin.charCodeAt(y * 25 + (x >> 3));
+      const isWhite = (byteVal & (0x80 >> (x & 7))) !== 0;
+      const col = isWhite ? PAPER : INK;
+      const p = (y * 200 + x) * 4;
+      d[p]     = col[0];
+      d[p + 1] = col[1];
+      d[p + 2] = col[2];
+      d[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  if (refreshMode === "full" && chkFlash.checked) {
+    flashEl.classList.remove("active");
+    void flashEl.offsetWidth;
+    flashEl.classList.add("active");
+  }
+}
+
+function syncBrowserAudio(st) {
+  if (!chkAudio.checked || st.screen !== "card") {
+    if (!audioEl.paused) audioEl.pause();
+    return;
+  }
+  if (st.audio === "playing" && st.playingSurah >= 0) {
+    const num = st.playingSurah + 1;
+    if (loadedAudioSurah !== num) {
+      loadedAudioSurah = num;
+      audioEl.src = `https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${num}.mp3`;
+    }
+    audioEl.play().catch(() => {});
+  } else if (st.audio === "paused") {
+    if (!audioEl.paused) audioEl.pause();
+  } else {
+    if (!audioEl.paused) audioEl.pause();
+    audioEl.currentTime = 0;
+    loadedAudioSurah = -1;
+  }
+}
+
+function applyFrame(st) {
+  lastState = st;
+  errorBox.classList.remove("visible");
+  statusPill.classList.remove("error");
+  statusText.textContent = `Live  |  C++ built in ${st.compileMs} ms (#${st.buildSeq})`;
+
+  renderFramebuffer(st.fb_b64, st.refresh);
+
+  document.getElementById("m-screen").textContent = st.screen;
+  document.getElementById("m-surah").textContent = `${st.surahNum} / 114`;
+  document.getElementById("m-audio").textContent = st.audio;
+  document.getElementById("m-refresh").textContent = st.refresh;
+  document.getElementById("m-partial").textContent = st.partialCount;
+
+  if (surahSelect.options.length > st.surah) surahSelect.value = String(st.surah);
+  chkWifi.checked = !!st.wifi;
+  chkSd.checked = !!st.sd;
+  rngBat.value = String(st.battery);
+  batVal.textContent = `${st.battery}%`;
+
+  document.querySelectorAll("[data-audio]").forEach(b => {
+    b.classList.toggle("active", st.screen === "card" && b.dataset.audio === st.audio);
+  });
+
+  syncBrowserAudio(st);
+}
+
+function showBuildError(info) {
+  statusPill.classList.add("error");
+  statusText.textContent = `Compile error (#${info.buildSeq})`;
+  errorPre.textContent = info.error || "Unknown compile error";
+  errorBox.classList.add("visible");
+}
+
+async function sendAction(action) {
+  await fetch("/api/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+}
+
+async function sendSet(key, value) {
+  await fetch("/api/set", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key, value: String(value) }),
+  });
+}
+
+// Physical press-and-hold button behavior matching ESP32 firmware
+function wireHoldButton(elements, barEl, holdMs, tapAction, holdAction) {
+  let timer = null;
+  let raf = null;
+  let start = 0;
+  let held = false;
+
+  const stop = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+    barEl.style.width = "0%";
+    elements.forEach(el => el.classList.remove("pressed"));
+  };
+
+  const down = (e) => {
+    e.preventDefault();
+    stop();
+    held = false;
+    start = performance.now();
+    elements.forEach(el => el.classList.add("pressed"));
+    const tick = () => {
+      const pct = Math.min(100, ((performance.now() - start) / holdMs) * 100);
+      barEl.style.width = pct + "%";
+      if (pct < 100 && !held) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    timer = setTimeout(() => {
+      held = true;
+      stop();
+      sendAction(holdAction);
+    }, holdMs);
+  };
+
+  const up = () => {
+    if (start === 0) return;
+    const wasHeld = held;
+    start = 0;
+    stop();
+    if (!wasHeld) sendAction(tapAction);
+  };
+
+  const cancel = () => { start = 0; stop(); };
+
+  elements.forEach(el => {
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointerleave", cancel);
+    el.addEventListener("pointercancel", cancel);
+  });
+}
+
+wireHoldButton(
+  [document.getElementById("hw-boot"), document.getElementById("lbl-boot")],
+  document.getElementById("bar-boot"),
+  550, "BOOT_TAP", "BOOT_HOLD"
+);
+wireHoldButton(
+  [document.getElementById("hw-pwr"), document.getElementById("lbl-pwr")],
+  document.getElementById("bar-pwr"),
+  1400, "PWR_TAP", "PWR_HOLD"
+);
+
+surahSelect.addEventListener("change", () => sendSet("surah", surahSelect.value));
+chkWifi.addEventListener("change", () => sendSet("wifi", chkWifi.checked ? 1 : 0));
+chkSd.addEventListener("change", () => sendSet("sd", chkSd.checked ? 1 : 0));
+chkAudio.addEventListener("change", () => { if (lastState) syncBrowserAudio(lastState); });
+rngBat.addEventListener("input", () => { batVal.textContent = rngBat.value + "%"; });
+rngBat.addEventListener("change", () => sendSet("battery", rngBat.value));
+document.getElementById("btn-rebuild").addEventListener("click", () => fetch("/api/rebuild", { method: "POST" }));
+
+window.addEventListener("keydown", (e) => {
+  if (e.target && (e.target.tagName === "SELECT" || e.target.tagName === "INPUT")) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); sendAction("BOOT_TAP"); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); sendAction("BOOT_HOLD"); }
+  else if (e.key === " ") { e.preventDefault(); sendAction("PWR_TAP"); }
+  else if (e.key.toLowerCase() === "p") { sendAction("PWR_HOLD"); }
+  else if (e.key.toLowerCase() === "w") { sendAction("BOTH_HOLD"); }
+  else if (e.key.toLowerCase() === "r") { sendAction("FULL_REFRESH"); }
+});
+
+function exportPng(mode) {
+  const out = document.createElement("canvas");
+  if (mode === 1) {
+    out.width = 200; out.height = 200;
+    out.getContext("2d").drawImage(canvas, 0, 0);
+  } else {
+    out.width = 460; out.height = 472;
+    const c = out.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = "#eceef3";
+    c.beginPath();
+    c.roundRect(4, 4, 452, 464, 24);
+    c.fill();
+    c.strokeStyle = "#c8ceda";
+    c.lineWidth = 3;
+    c.stroke();
+    c.fillStyle = "#262a32";
+    c.fillRect(24, 24, 412, 412);
+    c.drawImage(canvas, 30, 30, 400, 400);
+    c.fillStyle = "#7a8394";
+    c.font = "bold 11px monospace";
+    c.textAlign = "center";
+    c.fillText("WAVESHARE 1.54\" E-PAPER", 230, 454);
+  }
+  const a = document.createElement("a");
+  const num = lastState ? String(lastState.surahNum).padStart(3, "0") : "epd";
+  const tag = lastState ? `${lastState.screen}-${lastState.audio}` : "frame";
+  a.download = `epaper-${num}-${tag}.png`;
+  a.href = out.toDataURL("image/png");
+  a.click();
+}
+
+async function init() {
+  try {
+    const res = await fetch("/api/surahs");
+    const list = await res.json();
+    surahSelect.innerHTML = "";
+    list.forEach((s, idx) => {
+      const opt = document.createElement("option");
+      opt.value = String(idx);
+      opt.textContent = `${String(s.number).padStart(3, "0")} - ${s.english} (${s.arabic})`;
+      surahSelect.appendChild(opt);
+    });
+  } catch (e) {}
+
+  const es = new EventSource("/events");
+  es.addEventListener("frame", (ev) => applyFrame(JSON.parse(ev.data)));
+  es.addEventListener("build_error", (ev) => showBuildError(JSON.parse(ev.data)));
+  es.onerror = () => {
+    statusPill.classList.add("error");
+    statusText.textContent = "Server disconnected";
+  };
+}
+init();
+</script>
+</body>
+</html>

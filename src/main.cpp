@@ -14,6 +14,7 @@
 
 #include "arabic_epd_assets.h"
 #include "epd_1in54.h"
+#include "quran_ui.h"
 #include "es8311_audio.h"
 #include "wifi_config.h"
 
@@ -27,125 +28,10 @@ static constexpr int PIN_SD_CLK    = 39;
 static constexpr int PIN_SD_CMD    = 41;
 static constexpr int PIN_SD_D0     = 40;
 
-// Compact 5x7 ASCII font (chars 32..122) for WiFi/SD labels & Wi-Fi Setup Portal
-static const uint8_t FONT5X7[][5] PROGMEM = {
-    {0x00,0x00,0x00,0x00,0x00}, // ' '
-    {0x00,0x00,0x5F,0x00,0x00}, // '!'
-    {0x00,0x07,0x00,0x07,0x00}, // '"'
-    {0x14,0x7F,0x14,0x7F,0x14}, // '#'
-    {0x24,0x2A,0x7F,0x2A,0x12}, // '$'
-    {0x23,0x13,0x08,0x64,0x62}, // '%'
-    {0x36,0x49,0x55,0x22,0x50}, // '&'
-    {0x00,0x05,0x03,0x00,0x00}, // '''
-    {0x00,0x1C,0x22,0x41,0x00}, // '('
-    {0x00,0x41,0x22,0x1C,0x00}, // ')'
-    {0x14,0x08,0x3E,0x08,0x14}, // '*'
-    {0x08,0x08,0x3E,0x08,0x08}, // '+'
-    {0x00,0x50,0x30,0x00,0x00}, // ','
-    {0x08,0x08,0x08,0x08,0x08}, // '-'
-    {0x00,0x60,0x60,0x00,0x00}, // '.'
-    {0x20,0x10,0x08,0x04,0x02}, // '/'
-    {0x3E,0x51,0x49,0x45,0x3E}, // '0'
-    {0x00,0x42,0x7F,0x40,0x00}, // '1'
-    {0x42,0x61,0x51,0x49,0x46}, // '2'
-    {0x21,0x41,0x45,0x4B,0x31}, // '3'
-    {0x18,0x14,0x12,0x7F,0x10}, // '4'
-    {0x27,0x45,0x45,0x45,0x39}, // '5'
-    {0x3C,0x4A,0x49,0x49,0x30}, // '6'
-    {0x01,0x71,0x09,0x05,0x03}, // '7'
-    {0x36,0x49,0x49,0x49,0x36}, // '8'
-    {0x06,0x49,0x49,0x29,0x1E}, // '9'
-    {0x00,0x36,0x36,0x00,0x00}, // ':'
-    {0x00,0x56,0x36,0x00,0x00}, // ';'
-    {0x08,0x14,0x22,0x41,0x00}, // '<'
-    {0x14,0x14,0x14,0x14,0x14}, // '='
-    {0x00,0x41,0x22,0x14,0x08}, // '>'
-    {0x02,0x01,0x51,0x09,0x06}, // '?'
-    {0x32,0x49,0x79,0x41,0x3E}, // '@'
-    {0x7E,0x11,0x11,0x11,0x7E}, // 'A'
-    {0x7F,0x49,0x49,0x49,0x36}, // 'B'
-    {0x3E,0x41,0x41,0x41,0x22}, // 'C'
-    {0x7F,0x41,0x41,0x22,0x1C}, // 'D'
-    {0x7F,0x49,0x49,0x49,0x41}, // 'E'
-    {0x7F,0x09,0x09,0x09,0x01}, // 'F'
-    {0x3E,0x41,0x49,0x49,0x7A}, // 'G'
-    {0x7F,0x08,0x08,0x08,0x7F}, // 'H'
-    {0x00,0x41,0x7F,0x41,0x00}, // 'I'
-    {0x20,0x40,0x41,0x3F,0x01}, // 'J'
-    {0x7F,0x08,0x14,0x22,0x41}, // 'K'
-    {0x7F,0x40,0x40,0x40,0x40}, // 'L'
-    {0x7F,0x02,0x0C,0x02,0x7F}, // 'M'
-    {0x7F,0x04,0x08,0x10,0x7F}, // 'N'
-    {0x3E,0x41,0x41,0x41,0x3E}, // 'O'
-    {0x7F,0x09,0x09,0x09,0x06}, // 'P'
-    {0x3E,0x41,0x51,0x21,0x5E}, // 'Q'
-    {0x7F,0x09,0x19,0x29,0x46}, // 'R'
-    {0x46,0x49,0x49,0x49,0x31}, // 'S'
-    {0x01,0x01,0x7F,0x01,0x01}, // 'T'
-    {0x3F,0x40,0x40,0x40,0x3F}, // 'U'
-    {0x1F,0x20,0x40,0x20,0x1F}, // 'V'
-    {0x3F,0x40,0x38,0x40,0x3F}, // 'W'
-    {0x63,0x14,0x08,0x14,0x63}, // 'X'
-    {0x07,0x08,0x70,0x08,0x07}, // 'Y'
-    {0x61,0x51,0x49,0x45,0x43}, // 'Z'
-    {0x00,0x7F,0x41,0x41,0x00}, // '['
-    {0x02,0x04,0x08,0x10,0x20}, // '\'
-    {0x00,0x41,0x41,0x7F,0x00}, // ']'
-    {0x04,0x02,0x01,0x02,0x04}, // '^'
-    {0x40,0x40,0x40,0x40,0x40}, // '_'
-    {0x00,0x01,0x02,0x04,0x00}, // '`'
-    {0x20,0x54,0x54,0x54,0x78}, // 'a'
-    {0x7F,0x48,0x44,0x44,0x38}, // 'b'
-    {0x38,0x44,0x44,0x44,0x20}, // 'c'
-    {0x38,0x44,0x44,0x48,0x7F}, // 'd'
-    {0x38,0x54,0x54,0x54,0x18}, // 'e'
-    {0x08,0x7E,0x09,0x01,0x02}, // 'f'
-    {0x0C,0x52,0x52,0x52,0x3E}, // 'g'
-    {0x7F,0x08,0x04,0x04,0x78}, // 'h'
-    {0x00,0x44,0x7D,0x40,0x00}, // 'i'
-    {0x20,0x40,0x44,0x3D,0x00}, // 'j'
-    {0x7F,0x10,0x28,0x44,0x00}, // 'k'
-    {0x00,0x41,0x7F,0x40,0x00}, // 'l'
-    {0x7C,0x04,0x18,0x04,0x78}, // 'm'
-    {0x7C,0x08,0x04,0x04,0x78}, // 'n'
-    {0x38,0x44,0x44,0x44,0x38}, // 'o'
-    {0x7C,0x14,0x14,0x14,0x08}, // 'p'
-    {0x08,0x14,0x14,0x18,0x7C}, // 'q'
-    {0x7C,0x08,0x04,0x04,0x08}, // 'r'
-    {0x48,0x54,0x54,0x54,0x20}, // 's'
-    {0x04,0x3F,0x44,0x40,0x20}, // 't'
-    {0x3C,0x40,0x40,0x20,0x7C}, // 'u'
-    {0x1C,0x20,0x40,0x20,0x1C}, // 'v'
-    {0x3C,0x40,0x30,0x40,0x3C}, // 'w'
-    {0x44,0x28,0x10,0x28,0x44}, // 'x'
-    {0x0C,0x50,0x50,0x50,0x3C}, // 'y'
-    {0x44,0x64,0x54,0x4C,0x44}, // 'z'
-};
-
-void Epd1in54::drawAscii(const char* s, int x, int y, int scale, bool black) {
-    int cx = x;
-    for (int i = 0; s[i]; i++) {
-        char c = s[i];
-        if (c < 32 || c > 122) c = ' ';
-        const uint8_t* glyph = FONT5X7[c - 32];
-        for (int col = 0; col < 5; col++) {
-            uint8_t bits = pgm_read_byte(&glyph[col]);
-            for (int row = 0; row < 7; row++) {
-                if (bits & (1 << row)) {
-                    if (scale == 1) setPixel(cx + col, y + row, black);
-                    else fillRect(cx + col * scale, y + row * scale, scale, scale, black);
-                }
-            }
-        }
-        cx += 6 * scale;
-    }
-}
-
 Epd1in54 epd;
 Preferences prefs;
 
 // Shared state between Core 1 (UI / Buttons) and Core 0 (Audio / Wi-Fi)
-enum AudioState { AUDIO_IDLE = 0, AUDIO_CONNECTING = 1, AUDIO_PLAYING = 2, AUDIO_PAUSED = 3, AUDIO_ERROR = 4 };
 static volatile AudioState audioState = AUDIO_IDLE;
 volatile bool audioPaused = false;
 volatile bool abortAudioFlag = false;
@@ -589,174 +475,27 @@ static void audioTaskLoop(void*) {
 }
 
 // ------------------------------------------------------------
-// 200x200 E-Paper UI Drawing (Hybrid Classic Mushaf + Big Play/Pause)
+// 200x200 E-Paper UI Wrappers (shared renderer in include/quran_ui.h)
 // ------------------------------------------------------------
-static void drawCornerOrnament(int x, int y, int dx, int dy) {
-    epd.drawLine(x, y, x + dx * 8, y, true);
-    epd.drawLine(x, y, x, y + dy * 8, true);
-    int x0 = min(x + dx * 2, x + dx * 4);
-    int y0 = min(y + dy * 2, y + dy * 4);
-    epd.fillRect(x0, y0, 3, 3, true);
-}
-
-static void drawMushafFrame() {
-    // Double outer border (2px outer + 1px inner)
-    epd.drawRect(3, 3, 194, 194, true);
-    epd.drawRect(4, 4, 192, 192, true);
-    epd.drawRect(7, 7, 186, 186, true);
-    // Geometric Islamic corner motifs
-    drawCornerOrnament(10, 10,  1,  1);
-    drawCornerOrnament(189, 10, -1,  1);
-    drawCornerOrnament(10, 189,  1, -1);
-    drawCornerOrnament(189, 189, -1, -1);
-}
-
-static void drawBatteryIcon(int x, int y, int pct) {
-    epd.drawRect(x, y, 22, 11, true);
-    epd.fillRect(x + 22, y + 3, 2, 5, true);
-    int w = (pct * 18 + 50) / 100;
-    if (w < 1 && pct > 0) w = 1;
-    if (w > 18) w = 18;
-    if (w > 0) epd.fillRect(x + 2, y + 2, w, 7, true);
-}
-
-static void drawWifiIcon(int cx, int cy) {
-    // Crisp 1-bit Wi-Fi dot + 2 upper signal arcs
-    epd.fillRect(cx - 1, cy + 3, 3, 3, true);
-    for (int dx = -4; dx <= 4; dx++) {
-        int dy = (dx * dx) / 7;
-        epd.setPixel(cx + dx, cy - 1 + dy, true);
-    }
-    for (int dx = -7; dx <= 7; dx++) {
-        int dy = (dx * dx) / 12;
-        epd.setPixel(cx + dx, cy - 4 + dy, true);
-    }
-}
-
-static void drawEqBars(int x, int cy) {
-    static const int H[5] = { 5, 11, 7, 13, 6 };
-    for (int i = 0; i < 5; i++) {
-        epd.fillRect(x + i * 4, cy - H[i] / 2, 3, H[i], true);
-    }
-}
-
 static void renderPowerOffCover() {
-    epd.clearWhite();
-    drawMushafFrame();
-
-    // Top ornamental octagon with small diamond center
-    epd.drawOctagon(100, 44, 15, true);
-    epd.drawOctagon(100, 44, 11, true);
-    epd.drawLine(97, 44, 100, 41, true);
-    epd.drawLine(100, 41, 103, 44, true);
-    epd.drawLine(103, 44, 100, 47, true);
-    epd.drawLine(100, 47, 97, 44, true);
-    epd.fillRect(99, 43, 3, 3, true);
-    epd.drawHLine(24, 44, 54, true);
-    epd.drawHLine(122, 44, 54, true);
-
-    // Center calligraphy: القُرْآنُ الكَرِيم
-    epd.drawBmpCentered(LBL_QURAN_COVER, 100, 104);
-
-    // Subtle lower rule + reciter name
-    epd.drawHLine(36, 148, 128, true);
-    epd.drawBmpCentered(LBL_RECITER_COVER, 100, 168);
-
+    QuranUI::drawPowerOffCover(epd);
     epd.flush(true);
 }
 
 static void renderSurahCard(bool forceFull = false) {
-    const SurahMeta& s = SURAHS[currentSurah];
-    AudioState st = audioState;
-    int playIdx = playingSurah;
-
-    epd.clearWhite();
-    drawMushafFrame();
-
-    // Top bar inside corners: Makki/Madani left | WiFi/SD + Battery right
-    const EpdBmp& revBmp = s.isMeccan ? LBL_MAKKI : LBL_MADANI;
-    epd.drawBmp(revBmp, 22, 22 - revBmp.height / 2);
-    if (sdReady)            epd.drawAscii("SD", 132, 19, 1, true);
-    else if (wifiConnected) drawWifiIcon(139, 23);
-    drawBatteryIcon(154, 17, batteryPct);
-
-    // Octagonal Surah Number Medallion (cy=43, r=19/15) + flanking rules
-    epd.drawOctagon(100, 43, 19, true);
-    epd.drawOctagon(100, 43, 15, true);
-    epd.drawHLine(22, 43, 53, true);
-    epd.drawHLine(125, 43, 53, true);
-    const EpdBmp* numDigs = (s.number >= 100) ? SM_DIGITS : MED_DIGITS;
-    int numW = epd.measureNumber(s.number, numDigs, 2);
-    epd.drawNumber(s.number, 100 - numW / 2, 43, numDigs, 2);
-
-    // Huge Crisp Arabic Surah Name (no "Surah" prefix, cy=92)
-    epd.drawBmpCentered(s.nameBmp, 100, 92);
-
-    // Centered Ayah count right below name (cy=135) with flanking rules
-    const EpdBmp& unit = (s.ayahs <= 10) ? LBL_AYAT_PLUR : LBL_AYAT_SING;
-    int ayW = epd.measureNumber(s.ayahs, SM_DIGITS, 2);
-    int gap = 5;
-    int totW = ayW + gap + unit.width;
-    int ax = 100 - totW / 2;
-    epd.drawNumber(s.ayahs, ax, 135, SM_DIGITS, 2);
-    epd.drawBmp(unit, ax + ayW + gap, 135 - unit.height / 2);
-    int leftRuleW = ax - 32;
-    if (leftRuleW > 4) {
-        epd.drawHLine(24, 135, leftRuleW, true);
-        epd.drawHLine(ax + totW + 8, 135, leftRuleW, true);
-    }
-
-    // Big Circular Play / Pause Icon Button (cy=169, r=18) — pure icons, no text!
-    const int cx = 100, cy = 169, r = 18;
-    if (st == AUDIO_PLAYING && playIdx == currentSurah) {
-        // Solid black circle + crisp white Pause bars + flanking equalizer waves
-        epd.fillCircle(cx, cy, r, true);
-        epd.fillRect(cx - 5, cy - 6, 4, 13, false);
-        epd.fillRect(cx + 2, cy - 6, 4, 13, false);
-        drawEqBars(46, cy);
-        drawEqBars(136, cy);
-    } else if (st == AUDIO_PAUSED && playIdx == currentSurah) {
-        // Double concentric ring + Play triangle (indicates paused mid-Surah)
-        epd.drawCircle(cx, cy, r, true);
-        epd.drawCircle(cx, cy, r - 1, true);
-        epd.drawCircle(cx, cy, r - 4, true);
-        epd.drawPlayTriangle(cx - 4, cy, 12, true);
-    } else if (st == AUDIO_CONNECTING && playIdx == currentSurah) {
-        // Outlined circle + 3 loading dots
-        epd.drawCircle(cx, cy, r, true);
-        epd.drawCircle(cx, cy, r - 1, true);
-        epd.fillCircle(cx - 7, cy, 2, true);
-        epd.fillCircle(cx,     cy, 2, true);
-        epd.fillCircle(cx + 7, cy, 2, true);
-    } else if (st == AUDIO_ERROR) {
-        // Outlined circle + bold X
-        epd.drawCircle(cx, cy, r, true);
-        epd.drawCircle(cx, cy, r - 1, true);
-        for (int o = -1; o <= 1; o++) {
-            epd.drawLine(cx - 6 + o, cy - 6, cx + 6 + o, cy + 6, true);
-            epd.drawLine(cx + 6 + o, cy - 6, cx - 6 + o, cy + 6, true);
-        }
-    } else {
-        // Idle: clean thick outlined circle + big Play triangle
-        epd.drawCircle(cx, cy, r, true);
-        epd.drawCircle(cx, cy, r - 1, true);
-        epd.drawPlayTriangle(cx - 4, cy, 14, true);
-    }
-
+    QuranUiState ui;
+    ui.currentSurah  = currentSurah;
+    ui.playingSurah  = playingSurah;
+    ui.audioState    = audioState;
+    ui.sdReady       = sdReady;
+    ui.wifiConnected = wifiConnected;
+    ui.batteryPct    = batteryPct;
+    QuranUI::drawSurahCard(epd, ui);
     epd.flush(forceFull);
 }
 
 static void renderPortalCard(const char* line) {
-    epd.clearWhite();
-    epd.fillRect(0, 0, 200, 28, true);
-    epd.drawAscii("WI-FI SETUP", 34, 8, 2, false);
-    epd.drawAscii("1. Join Wi-Fi:", 14, 46, 1, true);
-    epd.drawAscii("Quran-Paper-Setup", 14, 62, 1, true);
-    epd.drawAscii("2. Open browser:", 14, 92, 1, true);
-    epd.drawAscii("192.168.4.1", 14, 108, 2, true);
-    epd.drawHLine(12, 144, 176, true);
-    epd.drawAscii(line, 14, 156, 1, true);
-    epd.drawAscii("BOOT: Cancel", 14, 178, 1, true);
+    QuranUI::drawPortalCard(epd, line);
     epd.flush(true);
 }
 

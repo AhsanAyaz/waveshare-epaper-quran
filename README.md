@@ -30,6 +30,13 @@ You can configure Wi-Fi directly on the device using the built-in portal (saved 
 ```
 You can also place a `/wifi.txt` file (line 1: SSID, line 2: password) on the microSD card.
 
+## Local PC Simulator (Preview Without Flashing)
+Preview UI and button changes in your browser in ~0.3s on save using the exact same C++ drawing code (`include/epd_canvas.h` + `include/quran_ui.h`):
+```bash
+./sim/run.sh
+```
+Then open `http://127.0.0.1:4154`. Edit `include/quran_ui.h` or `include/epd_canvas.h` and save to see live hot-reload updates (requires only `python3` and `g++` or `clang++`).
+
 ## Build & Flash
 ```bash
 uvx --from platformio pio run

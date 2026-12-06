@@ -2,6 +2,7 @@
 .vscode/
 backup/
 surahs/
+sim/.build/
 include/wifi_secrets.h
 assets/Amiri-Bold.ttf
 __pycache__/

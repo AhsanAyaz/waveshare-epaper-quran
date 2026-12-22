@@ -369,18 +369,18 @@
 
       <div class="side-buttons">
         <div class="hw-btn-row">
-          <button class="hw-btn boot" id="hw-boot" title="Click: Next Surah | Hold 0.55s: Prev Surah"></button>
+          <button class="hw-btn boot" id="hw-boot" title="Tap: Move highlight | Hold 0.55s: Move back"></button>
           <div class="hw-label" id="lbl-boot">
             <strong>BOOT</strong>
-            <small>Tap: Next | Hold: Prev</small>
+            <small>Tap: Move | Hold: Back</small>
             <div class="hold-bar"><div id="bar-boot"></div></div>
           </div>
         </div>
         <div class="hw-btn-row">
-          <button class="hw-btn pwr" id="hw-pwr" title="Click: Play/Pause | Hold 1.8s: Power Off Cover"></button>
+          <button class="hw-btn pwr" id="hw-pwr" title="Tap: Press highlighted icon | Hold 2.5s: Power Off Cover"></button>
           <div class="hw-label" id="lbl-pwr">
             <strong style="color:var(--emerald)">PWR</strong>
-            <small>Tap: Play | Hold: Off</small>
+            <small>Tap: Select | Hold: Off</small>
             <div class="hold-bar"><div id="bar-pwr"></div></div>
           </div>
         </div>
@@ -390,6 +390,8 @@
     <div class="meta-bar">
       <div class="meta-chip">Screen: <b id="m-screen">card</b></div>
       <div class="meta-chip">Surah: <b id="m-surah">1</b></div>
+      <div class="meta-chip">Focus: <b id="m-focus">play</b></div>
+      <div class="meta-chip">Vol: <b id="m-vol">3/4</b></div>
       <div class="meta-chip">Audio: <b id="m-audio">idle</b></div>
       <div class="meta-chip">Refresh: <b id="m-refresh">full</b> (<span id="m-partial">0</span>/10)</div>
     </div>
@@ -402,11 +404,22 @@
 
   <aside class="sidebar">
     <div class="card">
-      <h2>Surah Picker</h2>
+      <h2>Surah Picker &amp; Jump Grid</h2>
       <select id="surah-select"></select>
-      <div class="btn-grid" style="margin-top:10px;">
-        <button class="ctrl" onclick="sendAction('BOOT_HOLD')">Prev Surah</button>
-        <button class="ctrl" onclick="sendAction('BOOT_TAP')">Next Surah</button>
+      <div class="btn-grid three" style="margin-top:10px;">
+        <button class="ctrl" onclick="sendAction('SURAH_PREV')">Prev Surah</button>
+        <button class="ctrl" onclick="sendAction('SURAH_NEXT')">Next Surah</button>
+        <button class="ctrl" id="btn-jump-toggle" onclick="toggleJumpGrid()">Jump 1-114</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Volume (ES8311 DAC)</h2>
+      <div class="btn-grid" style="grid-template-columns: repeat(4, 1fr);">
+        <button class="ctrl" data-vol="0" onclick="sendSet('volume','0')">1 Soft</button>
+        <button class="ctrl" data-vol="1" onclick="sendSet('volume','1')">2 Med</button>
+        <button class="ctrl" data-vol="2" onclick="sendSet('volume','2')">3 Loud</button>
+        <button class="ctrl" data-vol="3" onclick="sendSet('volume','3')">4 Max</button>
       </div>
     </div>
 
@@ -458,12 +471,12 @@
         <button class="ctrl" onclick="exportPng(2)">Export 2x Framed PNG</button>
       </div>
       <div class="kbd-hints">
-        <div><kbd>Right</kbd> Next Surah</div>
-        <div><kbd>Left</kbd> Prev Surah</div>
-        <div><kbd>Space</kbd> Play / Pause</div>
+        <div><kbd>Right</kbd> Move Focus (BOOT)</div>
+        <div><kbd>Left</kbd> Focus Back (Hold BOOT)</div>
+        <div><kbd>Space</kbd> / <kbd>Enter</kbd> Select (PWR)</div>
+        <div><kbd>J</kbd> Jump Grid 1-114</div>
         <div><kbd>P</kbd> Power-Off Cover</div>
         <div><kbd>W</kbd> Wi-Fi Portal</div>
-        <div><kbd>R</kbd> Full Refresh</div>
       </div>
     </div>
   </aside>
@@ -520,7 +533,11 @@ function renderFramebuffer(b64, refreshMode) {
   }
 }
 
+const BROWSER_VOL_MAP = [0.25, 0.50, 0.78, 1.00];
+
 function syncBrowserAudio(st) {
+  const volIdx = Math.max(0, Math.min(3, st.volume ?? 2));
+  audioEl.volume = BROWSER_VOL_MAP[volIdx];
   if (!chkAudio.checked || st.screen !== "card") {
     if (!audioEl.paused) audioEl.pause();
     return;
@@ -549,8 +566,10 @@ function applyFrame(st) {
 
   renderFramebuffer(st.fb_b64, st.refresh);
 
-  document.getElementById("m-screen").textContent = st.screen;
+  document.getElementById("m-screen").textContent = st.screen === "card" && st.uiMode === "jump" ? "jump-grid" : st.screen;
   document.getElementById("m-surah").textContent = `${st.surahNum} / 114`;
+  document.getElementById("m-focus").textContent = st.uiMode === "jump" ? `tile ${st.jumpCursor + 1}` : (st.focus || "play");
+  document.getElementById("m-vol").textContent = `${(st.volume ?? 2) + 1}/4`;
   document.getElementById("m-audio").textContent = st.audio;
   document.getElementById("m-refresh").textContent = st.refresh;
   document.getElementById("m-partial").textContent = st.partialCount;
@@ -564,8 +583,21 @@ function applyFrame(st) {
   document.querySelectorAll("[data-audio]").forEach(b => {
     b.classList.toggle("active", st.screen === "card" && b.dataset.audio === st.audio);
   });
+  document.querySelectorAll("[data-vol]").forEach(b => {
+    b.classList.toggle("active", Number(b.dataset.vol) === (st.volume ?? 2));
+  });
+  const btnJump = document.getElementById("btn-jump-toggle");
+  if (btnJump) btnJump.classList.toggle("active", st.screen === "card" && st.uiMode === "jump");
 
   syncBrowserAudio(st);
+}
+
+function toggleJumpGrid() {
+  if (lastState && lastState.screen === "card" && lastState.uiMode === "jump") {
+    sendSet("uiMode", "card");
+  } else {
+    sendSet("uiMode", "jump");
+  }
 }
 
 function showBuildError(info) {
@@ -650,7 +682,7 @@ wireHoldButton(
 wireHoldButton(
   [document.getElementById("hw-pwr"), document.getElementById("lbl-pwr")],
   document.getElementById("bar-pwr"),
-  1400, "PWR_TAP", "PWR_HOLD"
+  1800, "PWR_TAP", "PWR_HOLD"
 );
 
 surahSelect.addEventListener("change", () => sendSet("surah", surahSelect.value));
@@ -665,7 +697,8 @@ window.addEventListener("keydown", (e) => {
   if (e.target && (e.target.tagName === "SELECT" || e.target.tagName === "INPUT")) return;
   if (e.key === "ArrowRight") { e.preventDefault(); sendAction("BOOT_TAP"); }
   else if (e.key === "ArrowLeft") { e.preventDefault(); sendAction("BOOT_HOLD"); }
-  else if (e.key === " ") { e.preventDefault(); sendAction("PWR_TAP"); }
+  else if (e.key === " " || e.key === "Enter") { e.preventDefault(); sendAction("PWR_TAP"); }
+  else if (e.key.toLowerCase() === "j") { toggleJumpGrid(); }
   else if (e.key.toLowerCase() === "p") { sendAction("PWR_HOLD"); }
   else if (e.key.toLowerCase() === "w") { sendAction("BOTH_HOLD"); }
   else if (e.key.toLowerCase() === "r") { sendAction("FULL_REFRESH"); }

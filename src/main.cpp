@@ -35,6 +35,8 @@ Preferences prefs;
 static volatile AudioState audioState = AUDIO_IDLE;
 volatile bool audioPaused = false;
 volatile bool abortAudioFlag = false;
+volatile int volumeLevel = 2; // 0..3 (persisted in NVS)
+volatile bool volumeDirty = false;
 static volatile int playingSurah = -1;
 static volatile bool uiDirty = false;
 static volatile bool sdReady = false;
@@ -47,6 +49,9 @@ static volatile int pendingSurahIdx = 0;
 
 // UI state (Core 1)
 static int currentSurah = 0; // 0..113 (persisted in NVS)
+static UiMode uiMode = UI_CARD;
+static UiFocus uiFocus = FOCUS_PLAY;
+static int jumpCursor = 0;   // 0..11 decades, 12 = Back
 static int batteryPct = 100;
 static uint32_t lastBatteryPoll = 0;
 static uint32_t lastActivityMs = 0;
@@ -225,6 +230,7 @@ static int readBatteryPercent() {
 static void saveStateToNvs() {
     prefs.begin("qpaper", false);
     prefs.putInt("surah", currentSurah);
+    prefs.putInt("vol", (int)volumeLevel);
     prefs.end();
 }
 
@@ -232,6 +238,8 @@ static void loadStateAndWifi() {
     prefs.begin("qpaper", true);
     int savedSurah = prefs.getInt("surah", 0);
     if (savedSurah >= 0 && savedSurah < 114) currentSurah = savedSurah;
+    int savedVol = prefs.getInt("vol", 2);
+    if (savedVol >= 0 && savedVol < VOLUME_LEVELS) volumeLevel = savedVol;
     String s = prefs.getString("ssid", "");
     String p = prefs.getString("pass", "");
     prefs.end();
@@ -420,7 +428,8 @@ static void audioTaskLoop(void*) {
                 }
 
                 out = new AudioOutputES8311();
-                out->SetGain(0.65f);
+                volumeDirty = false;
+                out->setVolumeLevel(volumeLevel);
                 mp3 = new AudioGeneratorMP3();
                 AudioFileSource* feed = buf ? static_cast<AudioFileSource*>(buf) : src;
                 if (mp3->begin(feed, out) && !abortAudioFlag) {
@@ -439,6 +448,10 @@ static void audioTaskLoop(void*) {
         }
 
         if ((audioState == AUDIO_PLAYING || audioState == AUDIO_PAUSED) && mp3) {
+            if (volumeDirty && out) {
+                volumeDirty = false;
+                out->setVolumeLevel(volumeLevel);
+            }
             if (abortAudioFlag) {
                 cleanup();
                 abortAudioFlag = false;
@@ -490,6 +503,10 @@ static void renderSurahCard(bool forceFull = false) {
     ui.sdReady       = sdReady;
     ui.wifiConnected = wifiConnected;
     ui.batteryPct    = batteryPct;
+    ui.uiMode        = uiMode;
+    ui.focus         = uiFocus;
+    ui.jumpCursor    = jumpCursor;
+    ui.volumeLevel   = (int)volumeLevel;
     QuranUI::drawSurahCard(epd, ui);
     epd.flush(forceFull);
 }
@@ -571,6 +588,7 @@ static void cleanPowerOff(bool manual, bool blankWhite = false) {
     delay(120);
     saveStateToNvs();
     audioState = AUDIO_IDLE;
+    uiMode = UI_CARD;
     if (blankWhite)  { epd.clearWhite(); epd.flush(true); }
     else if (manual) renderPowerOffCover(); // Mushaf cover (القرآن الكريم) on manual power-off!
     else             renderSurahCard(true); // Crisp full-refresh card on idle
@@ -733,7 +751,7 @@ void loop() {
         bothSince = 0;
     }
 
-    // --- BOOT Button: Tap = Next Surah (+1), Hold (~0.55s) = Previous Surah (-1) ---
+    // --- BOOT Button: Tap = Move highlight forward, Hold (~0.55s) = Move highlight back ---
     static bool prevBoot = false;
     static uint32_t bootSince = 0;
     static bool bootLongFired = false;
@@ -744,21 +762,27 @@ void loop() {
         idleOffChecked = false;
     } else if (bootDown && !bootLongFired && (now - bootSince) > 550) {
         bootLongFired = true;
-        currentSurah = (currentSurah + 113) % 114; // Previous Surah
-        saveStateToNvs();
+        if (uiMode == UI_JUMP_GRID) {
+            jumpCursor = (jumpCursor + JUMP_TILE_COUNT - 1) % JUMP_TILE_COUNT;
+        } else {
+            uiFocus = (UiFocus)(((int)uiFocus + FOCUS_COUNT - 1) % FOCUS_COUNT);
+        }
         renderSurahCard(false);
         lastActivityMs = now;
     } else if (!bootDown && prevBoot) {
         if (!bootLongFired && (now - bootSince) > 40) {
-            currentSurah = (currentSurah + 1) % 114; // Next Surah
-            saveStateToNvs();
+            if (uiMode == UI_JUMP_GRID) {
+                jumpCursor = (jumpCursor + 1) % JUMP_TILE_COUNT;
+            } else {
+                uiFocus = (UiFocus)(((int)uiFocus + 1) % FOCUS_COUNT);
+            }
             renderSurahCard(false);
             lastActivityMs = now;
         }
     }
     prevBoot = bootDown;
 
-    // --- PWR Button: Tap = Play/Pause/Resume, Hold (~1.8s) = Clean Power Off ---
+    // --- PWR Button: Tap = Press highlighted icon/tile, Hold (~2.5s) = Clean Power Off ---
     static bool prevPwr = false;
     static uint32_t pwrSince = 0;
     static bool pwrLongFired = false;
@@ -767,34 +791,67 @@ void loop() {
         pwrLongFired = false;
         lastActivityMs = now;
         idleOffChecked = false;
-    } else if (pwrDown && !pwrLongFired && (now - pwrSince) > 1800) {
+    } else if (pwrDown && !pwrLongFired && (now - pwrSince) > 2500) {
         pwrLongFired = true;
         cleanPowerOff(true);
     } else if (!pwrDown && prevPwr) {
         if (!pwrLongFired && (now - pwrSince) > 40) {
             lastActivityMs = now;
-            AudioState st = audioState;
-            if (st == AUDIO_PLAYING && playingSurah == currentSurah) {
-                audioPaused = true;
-                audioState = AUDIO_PAUSED;
+            if (uiMode == UI_JUMP_GRID) {
+                if (jumpCursor < 12) {
+                    currentSurah = jumpCursor * 10;
+                    if (currentSurah > 113) currentSurah = 113;
+                    uiMode = UI_CARD;
+                    uiFocus = FOCUS_NEXT; // Ready to step forward through the chosen decade
+                    saveStateToNvs();
+                    renderSurahCard(false);
+                } else {
+                    uiMode = UI_CARD;
+                    uiFocus = FOCUS_PLAY;
+                    renderSurahCard(false);
+                }
+            } else if (uiFocus == FOCUS_PREV) {
+                currentSurah = (currentSurah + 113) % 114;
+                saveStateToNvs();
                 renderSurahCard(false);
-            } else if (st == AUDIO_PAUSED && playingSurah == currentSurah) {
-                audioPaused = false;
-                audioState = AUDIO_PLAYING;
+            } else if (uiFocus == FOCUS_NEXT) {
+                currentSurah = (currentSurah + 1) % 114;
+                saveStateToNvs();
                 renderSurahCard(false);
-            } else if (st == AUDIO_CONNECTING && playingSurah == currentSurah) {
-                abortAudioFlag = true;
-                pendingCmd = CMD_STOP;
-                audioState = AUDIO_IDLE;
+            } else if (uiFocus == FOCUS_JUMP) {
+                uiMode = UI_JUMP_GRID;
+                jumpCursor = 0; // Always start at 1-10 for predictability
+                renderSurahCard(false);
+            } else if (uiFocus == FOCUS_VOL) {
+                volumeLevel = (volumeLevel + 1) % VOLUME_LEVELS;
+                volumeDirty = true;
+                saveStateToNvs();
                 renderSurahCard(false);
             } else {
-                audioPaused = false;
-                abortAudioFlag = true;
-                pendingSurahIdx = currentSurah;
-                pendingCmd = CMD_PLAY;
-                audioState = AUDIO_CONNECTING;
-                playingSurah = currentSurah;
-                renderSurahCard(false);
+                // FOCUS_PLAY: Play / Pause / Resume / Cancel Connecting
+                AudioState st = audioState;
+                if (st == AUDIO_PLAYING && playingSurah == currentSurah) {
+                    audioPaused = true;
+                    audioState = AUDIO_PAUSED;
+                    renderSurahCard(false);
+                } else if (st == AUDIO_PAUSED && playingSurah == currentSurah) {
+                    audioPaused = false;
+                    audioState = AUDIO_PLAYING;
+                    renderSurahCard(false);
+                } else if (st == AUDIO_CONNECTING && playingSurah == currentSurah) {
+                    abortAudioFlag = true;
+                    pendingCmd = CMD_STOP;
+                    audioState = AUDIO_IDLE;
+                    renderSurahCard(false);
+                } else {
+                    audioPaused = false;
+                    abortAudioFlag = true;
+                    pendingSurahIdx = currentSurah;
+                    pendingCmd = CMD_PLAY;
+                    audioState = AUDIO_CONNECTING;
+                    playingSurah = currentSurah;
+                    renderSurahCard(false);
+                }
             }
         }
     }

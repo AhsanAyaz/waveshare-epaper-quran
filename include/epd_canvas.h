@@ -135,6 +135,28 @@ public:
         drawVLine(x + w - 1, y, h, black);
     }
 
+    // Crisp 1-bit rounded rectangle (2px chamfered corners, ideal for small 200x200 pills/tiles)
+    void drawRoundRect(int x, int y, int w, int h, bool black = true) {
+        if (w < 4 || h < 4) { drawRect(x, y, w, h, black); return; }
+        drawHLine(x + 2, y, w - 4, black);
+        drawHLine(x + 2, y + h - 1, w - 4, black);
+        drawVLine(x, y + 2, h - 4, black);
+        drawVLine(x + w - 1, y + 2, h - 4, black);
+        setPixel(x + 1, y + 1, black);
+        setPixel(x + w - 2, y + 1, black);
+        setPixel(x + 1, y + h - 2, black);
+        setPixel(x + w - 2, y + h - 2, black);
+    }
+
+    void fillRoundRect(int x, int y, int w, int h, bool black = true) {
+        if (w < 4 || h < 4) { fillRect(x, y, w, h, black); return; }
+        drawHLine(x + 2, y, w - 4, black);
+        drawHLine(x + 1, y + 1, w - 2, black);
+        fillRect(x, y + 2, w, h - 4, black);
+        drawHLine(x + 1, y + h - 2, w - 2, black);
+        drawHLine(x + 2, y + h - 1, w - 4, black);
+    }
+
     void drawHLine(int x, int y, int w, bool black = true) {
         for (int i = 0; i < w; i++) setPixel(x + i, y, black);
     }

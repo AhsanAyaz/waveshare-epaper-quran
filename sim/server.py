@@ -161,7 +161,8 @@ class SimManager:
             if prev is not None:
                 restore_cmd = (
                     f"RESTORE {prev['surah']} {prev['playingSurah']} {prev['audioCode']} "
-                    f"{1 if prev['wifi'] else 0} {1 if prev['sd'] else 0} {prev['battery']} {prev['screen']}"
+                    f"{1 if prev['wifi'] else 0} {1 if prev['sd'] else 0} {prev['battery']} {prev['screen']} "
+                    f"{prev.get('uiModeCode', 0)} {prev.get('focusCode', 2)} {prev.get('jumpCursor', 0)} {prev.get('volume', 2)}"
                 )
                 frame = self._send_locked(restore_cmd)
             else:

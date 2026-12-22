@@ -12,13 +12,17 @@ A pocket Mushaf-style Arabic Quran Surah explorer and Mishary Rashid Alafasy aud
 - **On-Device Wi-Fi Setup Portal:** Hold `BOOT + PWR` (~0.8s) to start the `Quran-Paper-Setup` hotspot (`http://192.168.4.1`), pick any 2.4 GHz network (EU/ETSI channels 1-13 enabled), and save credentials to NVS flash.
 - **Zero-Power E-Paper Cover:** Holding `PWR` (~1.8s) renders a crisp `القُرْآنُ الكَرِيم` Mushaf cover and cuts the `GPIO 17` battery power latch to 0 mA (on USB-C, enters deep sleep waking on either `BOOT` or `PWR`).
 
-## Controls
+## Controls (Kid-Friendly Tap-Only UI)
+The bottom action bar on the Surah card shows 5 icons (`<` Prev, `>` Next, `Play/Pause`, `#` Jump 1-114, `Volume`):
+
 | Action | Control |
 | :--- | :--- |
-| **Next Surah (+1)** | Tap `BOOT` |
-| **Previous Surah (-1)** | Hold `BOOT` (~0.55s) |
-| **Play / Pause / Resume** | Tap `PWR` |
-| **Power Off (Mushaf Cover)** | Hold `PWR` (~1.8s) |
+| **Move Highlight Forward** | Tap `BOOT` |
+| **Move Highlight Back** | Hold `BOOT` (~0.55s, optional) |
+| **Press Highlighted Icon / Tile** | Tap `PWR` |
+| **Jump Across 1-114** | Highlight `#` -> Tap `PWR` -> Pick decade (`1-10` .. `111-114`) |
+| **Adjust Volume (4 Levels, Live)** | Highlight `Volume` -> Tap `PWR` (saved to NVS) |
+| **Power Off (Mushaf Cover)** | Hold `PWR` (~2.5s) |
 | **Wi-Fi Setup Portal** | Hold `BOOT + PWR` (~0.8s) |
 
 ## Optional Pre-Configured Wi-Fi

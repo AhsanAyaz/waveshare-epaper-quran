@@ -15,9 +15,14 @@ static constexpr int PIN_I2S_WS     = 38;
 static constexpr int PIN_I2S_DOUT   = 45;
 static constexpr uint8_t ES8311_ADDR = 0x18;
 
-// External abort & pause flags owned by main.cpp
+// External abort, pause & live volume flags owned by main.cpp
 extern volatile bool abortAudioFlag;
 extern volatile bool audioPaused;
+extern volatile int volumeLevel;
+extern volatile bool volumeDirty;
+
+// 4 well-spaced ES8311 DAC digital volume steps (~9 dB apart, 0xBF = 0.0 dB full-scale)
+static constexpr uint8_t ES8311_VOL_REGS[4] = { 0x8C, 0x9E, 0xB0, 0xBF };
 
 class AudioOutputES8311 : public AudioOutput {
 public:
@@ -49,11 +54,23 @@ public:
         return true;
     }
 
-    // f in 0.0..1.0 -> maps cleanly onto ES8311 hardware DAC volume (0x00..0xBE)
+    // Set one of the 4 discrete hardware DAC volume levels (0..3) live on Core 0
+    void setVolumeLevel(int level) {
+        if (level < 0) level = 0;
+        if (level > 3) level = 3;
+        volReg = ES8311_VOL_REGS[level];
+        if (i2sOn && !paused) {
+            bool ok = writeReg(0x32, volReg);
+            digitalWrite(PIN_AUDIO_PA, volReg > 0 ? HIGH : LOW);
+            Serial.printf("[ES8311] Live vol level=%d -> reg=0x%02x (i2c=%d)\n", level, volReg, ok ? 1 : 0);
+        }
+    }
+
+    // f in 0.0..1.0 -> maps cleanly onto ES8311 hardware DAC volume (0x00..0xBF, 0xBF = 0 dB)
     bool SetGain(float f) override {
         if (f < 0.0f) f = 0.0f;
         if (f > 1.0f) f = 1.0f;
-        volReg = (f <= 0.01f) ? 0x00 : (uint8_t)(0x78 + f * (0xBE - 0x78));
+        volReg = (f <= 0.01f) ? 0x00 : (uint8_t)(0x78 + f * (0xBF - 0x78));
         AudioOutput::SetGain(f);
         if (i2sOn && !paused) {
             writeReg(0x32, volReg);
@@ -134,9 +151,18 @@ public:
     bool ConsumeSample(int16_t sample[2]) override {
         if (!i2sOn || abortAudioFlag) return false;
 
+        if (volumeDirty) {
+            volumeDirty = false;
+            setVolumeLevel(volumeLevel);
+        }
+
         if (audioPaused) {
             setPaused(true);
             while (audioPaused && !abortAudioFlag) {
+                if (volumeDirty) {
+                    volumeDirty = false;
+                    setVolumeLevel(volumeLevel);
+                }
                 vTaskDelay(pdMS_TO_TICKS(20));
             }
             if (abortAudioFlag) return false;
